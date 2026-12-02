@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chat DeepSeek</title>
+<title>Chat AI</title>
 <style>
 :root{--bg:#faf9f5;--surface:#fff;--text:#1f1e1d;--muted:#73726c;--accent:#c96442;--on-accent:#fff;--user:#efece4;--border:#e3dfd3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1f1e1d;--surface:#2b2a28;--text:#f2f0ea;--muted:#a09e96;--accent:#d97757;--on-accent:#1f1e1d;--user:#35332f;--border:#403e3a;color-scheme:dark}}
@@ -33,10 +33,10 @@ textarea:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
-<header><h1>Chat DeepSeek</h1><div><button class="link" id="tog">Pengaturan</button><button class="link" id="clear">Chat baru</button></div></header>
+<header><h1>Chat AI</h1><div><button class="link" id="tog">Pengaturan</button><button class="link" id="clear">Chat baru</button></div></header>
 <div id="set">
  <label>Penyedia
-  <select id="prov"><option value="deepseek">DeepSeek</option><option value="anthropic">Claude (Anthropic)</option><option value="openai">OpenAI / kompatibel</option><option value="gemini">Gemini (Google)</option></select>
+  <select id="prov"><option value="deepseek">DeepSeek</option><option value="kado">Kado</option><option value="anthropic">Claude (Anthropic)</option><option value="openai">OpenAI / kompatibel</option><option value="gemini">Gemini (Google)</option></select>
  </label>
  <label id="baseRow">Base URL<input id="base" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
  <label>API key<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tempel API key"></label>
@@ -49,7 +49,7 @@ textarea:focus{border-color:var(--accent)}
 <script>
 (function(){
 var SYS="Jawab dalam bahasa yang dipakai pengguna. Singkat, jelas, dan enak dibaca di layar HP. Hindari format markdown yang berat.";
-var DEF={deepseek:"deepseek-flash",anthropic:"claude-sonnet-5-5",openai:"gpt-4o-mini",gemini:"gemini-2.0-flash"};
+var DEF={deepseek:"deepseek-flash",kado:"kado",anthropic:"claude-sonnet-5-5",openai:"gpt-4o-mini",gemini:"gemini-2.0-flash"};
 var BASE="https://api.openai.com/v1";
 var $=function(i){return document.getElementById(i)};
 var list=$("list"),box=$("box"),go=$("go"),set=$("set"),prov=$("prov"),base=$("base"),key=$("key"),model=$("model");
@@ -82,6 +82,7 @@ function render(){
  hist.forEach(function(m){node(m.role==="user"?"user":"ai",m.content)});
  bottom();
 }
+function sid(){try{var v=localStorage.getItem("capi-sid");if(!v){v="usr_"+Math.random().toString(36).slice(2,12);localStorage.setItem("capi-sid",v)}return v}catch(e){return"usr_anon"}}
 async function call(msgs,signal){
  var p=cfg.provider,k=cfg.keys[p]||"",m=cfg.models[p]||DEF[p],r,d;
  if(p==="anthropic"){
@@ -89,8 +90,9 @@ async function call(msgs,signal){
   d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"Error "+r.status);
   return d.content.filter(function(x){return x.type==="text"}).map(function(x){return x.text}).join("");
  }
- if(p==="openai"||p==="deepseek"){
-  r=await fetch((p==="deepseek"?"https://api.deepseek.com":(cfg.base||BASE)).replace(/\/+$/,"")+"/chat/completions",{method:"POST",signal:signal,headers:{"content-type":"application/json","authorization":"Bearer "+k},body:JSON.stringify({model:m,messages:[{role:"system",content:SYS}].concat(msgs)})});
+ if(p==="openai"||p==="deepseek"||p==="kado"){
+  var bu={deepseek:"https://api.deepseek.com",kado:"https://api.kado.so/v1"}[p]||cfg.base||BASE;var bd={model:m,messages:[{role:"system",content:SYS}].concat(msgs)};if(p==="kado")bd.safety_identifier=sid();
+  r=await fetch(bu.replace(/\/+$/,"")+"/chat/completions",{method:"POST",signal:signal,headers:{"content-type":"application/json","authorization":"Bearer "+k},body:JSON.stringify(bd)});
   d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"Error "+r.status);
   return d.choices[0].message.content;
  }
