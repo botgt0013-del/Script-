@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat API Key</title>
+<style>
+:root{--bg:#faf9f5;--surface:#fff;--text:#1f1e1d;--muted:#73726c;--accent:#c96442;--on-accent:#fff;--user:#efece4;--border:#e3dfd3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1f1e1d;--surface:#2b2a28;--text:#f2f0ea;--muted:#a09e96;--accent:#d97757;--on-accent:#1f1e1d;--user:#35332f;--border:#403e3a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1f1e1d;--surface:#2b2a28;--text:#f2f0ea;--muted:#a09e96;--accent:#d97757;--on-accent:#1f1e1d;--user:#35332f;--border:#403e3a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 10px 16px;border-bottom:1px solid var(--border)}
+header h1{font-size:17px;margin:0;font-weight:600}
+.link{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;padding:6px 8px;cursor:pointer}
+#set{display:none;padding:14px 16px;border-bottom:1px solid var(--border);background:var(--surface);gap:10px;flex-direction:column}
+#set.open{display:flex}
+#set label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+#set input,#set select{font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text)}
+#set .note{font-size:12px;color:var(--muted);margin:0}
+.btn{border:0;border-radius:10px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;padding:10px;cursor:pointer}
+#list{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.m{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.user{align-self:flex-end;max-width:85%;background:var(--user);padding:10px 14px;border-radius:18px 18px 4px 18px}
+.m.err{color:var(--accent);font-size:14px}
+.empty{margin:auto;text-align:center;color:var(--muted)}
+.empty h2{color:var(--text);font-size:22px;margin:0 0 6px}
+.bar{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;border-top:1px solid var(--border);background:var(--bg)}
+textarea{flex:1;resize:none;max-height:140px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:20px;padding:10px 14px;font:inherit;font-size:16px;line-height:1.4;outline:none}
+textarea:focus{border-color:var(--accent)}
+#go{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:20px;cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>Chat API Key</h1><div><button class="link" id="tog">Pengaturan</button><button class="link" id="clear">Chat baru</button></div></header>
+<div id="set">
+ <label>Penyedia
+  <select id="prov"><option value="anthropic">Claude (Anthropic)</option><option value="openai">OpenAI / kompatibel</option><option value="gemini">Gemini (Google)</option></select>
+ </label>
+ <label id="baseRow">Base URL<input id="base" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <label>API key<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tempel API key"></label>
+ <label>Model<input id="model" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <p class="note">Key disimpan hanya di browser perangkat ini dan dikirim langsung ke penyedia yang kamu pilih. Jangan pakai di perangkat bersama.</p>
+ <button class="btn" id="save">Simpan</button>
+</div>
+<div id="list"></div>
+<div class="bar"><textarea id="box" rows="1" placeholder="Tulis pesan…"></textarea><button id="go" aria-label="Kirim">➤</button></div>
+<script>
+(function(){
+var SYS="Jawab dalam bahasa yang dipakai pengguna. Singkat, jelas, dan enak dibaca di layar HP. Hindari format markdown yang berat.";
+var DEF={anthropic:"claude-sonnet-5-5",openai:"gpt-4o-mini",gemini:"gemini-2.0-flash"};
+var BASE="https://api.openai.com/v1";
+var $=function(i){return document.getElementById(i)};
+var list=$("list"),box=$("box"),go=$("go"),set=$("set"),prov=$("prov"),base=$("base"),key=$("key"),model=$("model");
+var cfg={provider:"anthropic",keys:{},models:{},base:BASE},hist=[],busy=false,ctrl=null;
+try{var c=localStorage.getItem("capi-cfg");if(c)cfg=Object.assign(cfg,JSON.parse(c))}catch(e){}
+try{var h=localStorage.getItem("capi-hist");if(h)hist=JSON.parse(h)||[]}catch(e){}
+function saveCfg(){try{localStorage.setItem("capi-cfg",JSON.stringify(cfg))}catch(e){}}
+function saveHist(){try{localStorage.setItem("capi-hist",JSON.stringify(hist.slice(-40)))}catch(e){}}
+function bottom(){list.scrollTop=list.scrollHeight}
+function node(cls,t){var d=document.createElement("div");d.className="m "+cls;d.textContent=t;list.appendChild(d);return d}
+function fillForm(){
+ var p=prov.value=cfg.provider;
+ key.value=cfg.keys[p]||"";model.value=cfg.models[p]||"";model.placeholder=DEF[p];
+ base.value=cfg.base||BASE;$("baseRow").style.display=p==="openai"?"flex":"none";
+}
+prov.onchange=function(){cfg.provider=prov.value;fillForm()};
+$("save").onclick=function(){
+ var p=prov.value;cfg.provider=p;cfg.keys[p]=key.value.trim();cfg.models[p]=model.value.trim();cfg.base=base.value.trim()||BASE;
+ saveCfg();set.classList.remove("open");
+};
+$("tog").onclick=function(){fillForm();set.classList.toggle("open")};
+function render(){
+ list.textContent="";
+ if(!hist.length){
+  var e=document.createElement("div");e.className="empty";
+  var h=document.createElement("h2");h.textContent="Mau bahas apa?";e.appendChild(h);
+  var p=document.createElement("div");p.textContent=cfg.keys[cfg.provider]?"Tulis pesan di bawah untuk mulai.":"Buka Pengaturan dulu untuk memasukkan API key.";e.appendChild(p);
+  list.appendChild(e);return;
+ }
+ hist.forEach(function(m){node(m.role==="user"?"user":"ai",m.content)});
+ bottom();
+}
+async function call(msgs,signal){
+ var p=cfg.provider,k=cfg.keys[p]||"",m=cfg.models[p]||DEF[p],r,d;
+ if(p==="anthropic"){
+  r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal:signal,headers:{"content-type":"application/json","x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:m,max_tokens:2048,system:SYS,messages:msgs})});
+  d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"Error "+r.status);
+  return d.content.filter(function(x){return x.type==="text"}).map(function(x){return x.text}).join("");
+ }
+ if(p==="openai"){
+  r=await fetch((cfg.base||BASE).replace(/\/+$/,"")+"/chat/completions",{method:"POST",signal:signal,headers:{"content-type":"application/json","authorization":"Bearer "+k},body:JSON.stringify({model:m,messages:[{role:"system",content:SYS}].concat(msgs)})});
+  d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"Error "+r.status);
+  return d.choices[0].message.content;
+ }
+ r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":generateContent",{method:"POST",signal:signal,headers:{"content-type":"application/json","x-goog-api-key":k},body:JSON.stringify({systemInstruction:{parts:[{text:SYS}]},contents:msgs.map(function(x){return{role:x.role==="user"?"user":"model",parts:[{text:x.content}]}})})});
+ d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"Error "+r.status);
+ return d.candidates[0].content.parts.map(function(x){return x.text||""}).join("");
+}
+async function ask(){
+ var text=box.value.trim();if(busy||!text)return;
+ if(!cfg.keys[cfg.provider]){fillForm();set.classList.add("open");return}
+ hist.push({role:"user",content:text});
+ var msgs=hist.slice(-20).slice();
+ while(msgs.length&&msgs[0].role!=="user")msgs.shift();
+ box.value="";box.style.height="auto";render();
+ var el=node("ai","…");bottom();
+ ctrl=new AbortController();busy=true;go.textContent="■";
+ try{
+  var out=await call(msgs,ctrl.signal);
+  hist.push({role:"assistant",content:out});el.textContent=out;
+ }catch(err){
+  if(err&&err.name==="AbortError"){el.remove()}
+  else{el.className="m err";el.textContent="Gagal: "+(err&&err.message||"tidak diketahui")+". Cek API key, model, dan koneksi."}
+ }
+ busy=false;ctrl=null;go.textContent="➤";saveHist();bottom();
+}
+go.onclick=function(){if(busy){if(ctrl)ctrl.abort()}else ask()};
+box.addEventListener("keydown",function(e){if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();ask()}});
+box.addEventListener("input",function(){box.style.height="auto";box.style.height=Math.min(box.scrollHeight,140)+"px"});
+$("clear").onclick=function(){if(ctrl)ctrl.abort();hist=[];saveHist();render()};
+fillForm();render();
+})();
+</script>
+</body>
+</html>
